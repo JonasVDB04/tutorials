@@ -1,6 +1,5 @@
 from odoo import api,fields, models
 from datetime import timedelta
-
 from odoo.exceptions import UserError
 
 
@@ -18,6 +17,7 @@ class EstatePropertyOffer(models.Model):
     property_id = fields.Many2one('estate.property', required=True, string='Property')
     validity = fields.Integer(default=7, string='Validity (days)')
     date_deadline = fields.Date(compute='_compute_deadline',inverse='_inverse_deadline',string='Deadline')
+    property_type_id = fields.Many2one('estate.property.type', related='property_id.property_type_id', store=True, string='Property Type')
 
     #SQL constraints
     _check_offer_price = models.Constraint(
@@ -71,6 +71,16 @@ class EstatePropertyOffer(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        for vals in vals_list:
+            property_id = vals.get('property_id')
+            price = vals.get('price')
+
+            if property_id and price:
+                property_record = self.env['estate.property'].browse(property_id)
+                existing_prices = property_record.offer_ids.mapped('price')
+                if existing_prices and price < max(existing_prices):
+                    raise UserError('You cannot create an offer lower than an existing offer.')
+
         offers = super().create(vals_list)
         for offer in offers:
             if offer.property_id.state == 'new':
